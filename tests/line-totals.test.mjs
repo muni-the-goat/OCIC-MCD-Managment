@@ -26,7 +26,7 @@ function load(relativePath, imports = {}) {
 }
 
 const types = load("../src/lib/types.ts");
-const { lineTotals, reportedMonths } = load("../src/lib/project-reports.ts", {
+const { lineTotals, reportedMonths, compareYears, restrictMarkedMonths } = load("../src/lib/project-reports.ts", {
   "@/lib/types": types,
 });
 
@@ -107,4 +107,31 @@ test("no months asked for is a total of nothing", () => {
   assert.equal(cells.length, 0);
   assert.equal(total.amount, 0);
   assert.equal(total.units, 0);
+});
+
+// A month with no sales is still a month. Migration 0031 lets a report mark it
+// as filed, and the month then gets its column and its place in the comparison.
+test("a month filed as $0 is a reported month", () => {
+  const items = [row({ 1: 100, 10: 50 })];
+  assert.deepEqual([...reportedMonths(items)], [0, 9]);
+  // November and December filed as $0, one-based as stored.
+  assert.deepEqual([...reportedMonths(items, [1, 10, 11, 12])], [0, 9, 10, 11]);
+  const zero = lineTotals(items, [10]);
+  assert.deepEqual({ ...zero.cells[0] }, { amount: 0, units: 0 });
+});
+
+test("the comparison covers a $0 month only when both years filed it", () => {
+  const now = [row({ 1: 100 })];
+  const before = [row({ 1: 80 })];
+  assert.deepEqual([...compareYears(now, before, [1, 11], [1]).months], [0]);
+  const both = compareYears(now, before, [1, 11], [1, 11]);
+  assert.deepEqual([...both.months], [0, 10]);
+  assert.equal(both.amountChange, 20);
+});
+
+test("the month filter keeps only the chosen month's mark", () => {
+  assert.deepEqual([...restrictMarkedMonths([3, 11], null)], [3, 11]);
+  assert.deepEqual([...restrictMarkedMonths([3, 11], 10)], [11]);
+  assert.deepEqual([...restrictMarkedMonths([3, 11], 4)], []);
+  assert.deepEqual([...restrictMarkedMonths(undefined, null)], []);
 });

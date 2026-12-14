@@ -21,6 +21,7 @@ import {
   reportedMonths,
   showsGrandTotal,
 } from "@/lib/project-reports";
+import { SURFACE } from "@/lib/control-styles";
 import { cn } from "@/lib/utils";
 import {
   MONTH_SHORT,
@@ -36,6 +37,11 @@ const DESCRIPTIONS: Record<ProjectStream, string> = {
   leasing: "Leasing income by property.",
   property_management: "Property management income by property.",
 };
+
+// A card's title: the size of the New report choices', between a headline and
+// a section. It names a whole report, so it outranks the headings inside it.
+const TITLE =
+  "font-heading text-[1.25rem] leading-tight font-semibold tracking-[-0.012em]";
 
 // Every table on this card is laid out to the same grid, which is what lets the
 // two main ones share a scroll box and sit their months over one another.
@@ -82,20 +88,28 @@ function tableWidth(
 //
 // An unreported month is a single em dash for the whole cell, not a dash *and*
 // an empty unit count — "— — units" was three glyphs to say nothing twice.
-// Zero is never rendered as $0.00: July has not happened yet, and showing it as
-// no income would be a claim rather than a gap.
+// Zero is not rendered as $0.00 by default: July has not happened yet, and
+// showing it as no income would be a claim rather than a gap.
+//
+// `zero` is the exception, for a cell that is known to be a reported total — a
+// month filed as $0 says "no sales", and its Total row should say so in
+// figures. Category cells keep their dash: in a reported month it already
+// reads as "none of this kind", and a column of $0.00 would bury the one line
+// that did sell.
 function Figure({
   amount,
   units,
   showUnits,
   strong,
+  zero,
 }: {
   amount: number;
   units: number;
   showUnits: boolean;
   strong?: boolean;
+  zero?: boolean;
 }) {
-  if (amount === 0 && units === 0) {
+  if (amount === 0 && units === 0 && !zero) {
     return <span className="text-muted-foreground">—</span>;
   }
 
@@ -133,12 +147,17 @@ function ChangeFigure({
   current,
   previous,
   showUnits,
+  filed = false,
 }: {
   current: { amount: number; units: number };
   previous: { amount: number; units: number };
   showUnits: boolean;
+  // Either year filed this month, possibly as $0 — in which case two zeros are
+  // "no change", not a gap.
+  filed?: boolean;
 }) {
   const reported =
+    filed ||
     current.amount !== 0 ||
     current.units !== 0 ||
     previous.amount !== 0 ||
@@ -325,6 +344,11 @@ function FigureTable({
   footer?: TableLine;
 }) {
   const columns = 1 + months.length + (showsTotalColumn ? 1 : 0);
+  // A table of one line and no Total row: that line is the total, so a month
+  // filed as $0 shows $0.00 on it rather than a dash.
+  const lone =
+    !footer &&
+    sections.reduce((count, section) => count + section.lines.length, 0) === 1;
 
   return (
     <table
@@ -380,6 +404,7 @@ function FigureTable({
                     units={cell.units}
                     showUnits={showUnits}
                     strong={line.subtotal}
+                    zero={line.subtotal || lone}
                   />
                 </td>
               ))}
@@ -397,6 +422,7 @@ function FigureTable({
                     units={line.totals.total.units}
                     showUnits={showUnits}
                     strong
+                    zero={line.subtotal || lone}
                   />
                 </td>
               ) : null}
@@ -423,6 +449,7 @@ function FigureTable({
                   units={cell.units}
                   showUnits={showUnits}
                   strong
+                  zero
                 />
               </td>
             ))}
@@ -433,6 +460,7 @@ function FigureTable({
                   units={footer.totals.total.units}
                   showUnits={showUnits}
                   strong
+                  zero
                 />
               </td>
             ) : null}
@@ -464,6 +492,8 @@ function YearComparisonTable({
   previousYear,
   current,
   previous,
+  currentFiled,
+  previousFiled,
   showUnits,
 }: {
   caption: string;
@@ -472,12 +502,16 @@ function YearComparisonTable({
   previousYear: number;
   current: LineTotals;
   previous: LineTotals;
+  // The months each year reported, zero-based, so a month one year filed as
+  // $0 reads $0.00 on that year's row rather than a dash.
+  currentFiled: readonly number[];
+  previousFiled: readonly number[];
   showUnits: boolean;
 }) {
   const showsTotalColumn = months.length > 1;
 
   return (
-    <div className="overflow-x-auto rounded-lg border bg-card">
+    <div className="overflow-x-auto rounded-xl border bg-card">
       <table
         className="w-full table-fixed border-separate border-spacing-0 text-sm"
         style={{
@@ -500,9 +534,9 @@ function YearComparisonTable({
               the same order as the figures above, and as the change row's sign,
               which is this year minus last. */}
           {[
-            { year: currentYear, totals: current },
-            { year: previousYear, totals: previous },
-          ].map(({ year, totals }) => (
+            { year: currentYear, totals: current, filed: currentFiled },
+            { year: previousYear, totals: previous, filed: previousFiled },
+          ].map(({ year, totals, filed }) => (
             <tr key={year} className="group">
               <th
                 scope="row"
@@ -519,6 +553,7 @@ function YearComparisonTable({
                     amount={cell.amount}
                     units={cell.units}
                     showUnits={showUnits}
+                    zero={filed.includes(months[slot])}
                   />
                 </td>
               ))}
@@ -529,6 +564,7 @@ function YearComparisonTable({
                     units={totals.total.units}
                     showUnits={showUnits}
                     strong
+                    zero={months.some((month) => filed.includes(month))}
                   />
                 </td>
               ) : null}
@@ -550,6 +586,10 @@ function YearComparisonTable({
                   current={cell}
                   previous={previous.cells[slot]}
                   showUnits={showUnits}
+                  filed={
+                    currentFiled.includes(months[slot]) ||
+                    previousFiled.includes(months[slot])
+                  }
                 />
               </td>
             ))}
@@ -559,6 +599,7 @@ function YearComparisonTable({
                   current={current.total}
                   previous={previous.total}
                   showUnits={showUnits}
+                  filed
                 />
               </td>
             ) : null}
@@ -598,10 +639,21 @@ export function ProjectStreamCard({
   const items = current?.items ?? [];
   const previousItems = previous?.items ?? [];
   const tracksUnits = streamTracksUnits(stream);
-  const months = reportedMonths(items);
+  const months = reportedMonths(items, current?.reported_months);
+  const previousMonths = reportedMonths(
+    previousItems,
+    previous?.reported_months
+  );
   const bands = groupIntoBands(items, selection);
   const showsTotal = showsGrandTotal(bands);
-  const comparison = previous ? compareYears(items, previousItems) : null;
+  const comparison = previous
+    ? compareYears(
+        items,
+        previousItems,
+        current?.reported_months,
+        previous.reported_months
+      )
+    : null;
   const properties = hasNamedProperties(items) ? propertyGroups(items) : [];
   // With one month reported, a year column would repeat that month exactly.
   // Every table on the card asks this, so a month-filtered view does not leave
@@ -615,13 +667,15 @@ export function ProjectStreamCard({
   // the same empty card, and the period is what tells them apart.
   if (items.length === 0 || months.length === 0) {
     return (
-      <Card className="rounded-2xl">
+      <Card className={SURFACE}>
         <CardHeader>
-          <CardTitle>{label}</CardTitle>
-          <CardDescription>{DESCRIPTIONS[stream]}</CardDescription>
+          <CardTitle className={TITLE}>{label}</CardTitle>
+          <CardDescription className="type-callout">
+            {DESCRIPTIONS[stream]}
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="rounded-xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground">
+          <p className="type-callout rounded-2xl bg-muted/50 px-6 py-10 text-center text-muted-foreground">
             Nothing recorded for {period} yet.
           </p>
         </CardContent>
@@ -670,19 +724,19 @@ export function ProjectStreamCard({
   // though this year has not reached it. A month neither year reported is not
   // on the axis at all — that is a gap in the calendar, not in the data.
   const comparisonMonths = previous
-    ? [
-        ...new Set([...reportedMonths(items), ...reportedMonths(previousItems)]),
-      ].sort((a, b) => a - b)
+    ? [...new Set([...months, ...previousMonths])].sort((a, b) => a - b)
     : [];
 
   return (
-    <Card className="rounded-2xl">
+    <Card className={SURFACE}>
       <CardHeader>
-        <p className="font-label text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <p className="type-caption font-semibold text-muted-foreground">
           {period}
         </p>
-        <CardTitle>{label}</CardTitle>
-        <CardDescription>{DESCRIPTIONS[stream]}</CardDescription>
+        <CardTitle className={TITLE}>{label}</CardTitle>
+        <CardDescription className="type-callout">
+          {DESCRIPTIONS[stream]}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         {/* One scroll box, both tables.
@@ -698,7 +752,7 @@ export function ProjectStreamCard({
             The row heading stays pinned while the months scroll under it, so
             scrolling right never leaves you looking at a figure you can no
             longer name. */}
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="overflow-x-auto rounded-xl border">
           <FigureTable
             caption={`${label} ${year}, by category and month${
               tracksUnits ? ", with unit counts" : ""
@@ -747,9 +801,9 @@ export function ProjectStreamCard({
         </div>
 
         {comparison && comparison.months.length > 0 && previous ? (
-          <div className="space-y-4 rounded-xl border bg-muted/30 p-4">
+          <div className="space-y-4 rounded-2xl bg-muted/50 p-4 sm:p-5">
             <div>
-              <p className="font-label text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="type-headline">
                 {/* Says what the block is, in the words someone would use for
                     it. It read "Jan–Aug, 2026 against 2025", which front-loaded
                     a month range to qualify a comparison the reader had not
@@ -765,14 +819,14 @@ export function ProjectStreamCard({
               </p>
               <dl className="mt-3 grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <dt className="text-sm text-muted-foreground">Value</dt>
-                  <dd className="text-lg font-semibold tabular-nums">
+                  <dt className="type-callout text-muted-foreground">Value</dt>
+                  <dd className="font-heading text-xl font-bold tracking-[-0.012em] tabular-nums">
                     {currency.format(comparison.current.amount)}
-                    <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    <span className="type-callout ml-2 font-normal tracking-normal text-muted-foreground">
                       from {currency.format(comparison.previous.amount)}
                     </span>
                   </dd>
-                  <dd className="text-sm">
+                  <dd className="type-callout">
                     <Delta
                       change={comparison.amountChange}
                       percent={comparison.amountPercent}
@@ -784,14 +838,14 @@ export function ProjectStreamCard({
                 </div>
                 {tracksUnits ? (
                   <div className="space-y-1">
-                    <dt className="text-sm text-muted-foreground">Units</dt>
-                    <dd className="text-lg font-semibold tabular-nums">
+                    <dt className="type-callout text-muted-foreground">Units</dt>
+                    <dd className="font-heading text-xl font-bold tracking-[-0.012em] tabular-nums">
                       {comparison.current.units}
-                      <span className="ml-2 text-sm font-normal text-muted-foreground">
+                      <span className="type-callout ml-2 font-normal tracking-normal text-muted-foreground">
                         from {comparison.previous.units}
                       </span>
                     </dd>
-                    <dd className="text-sm">
+                    <dd className="type-callout">
                       <Delta
                         change={comparison.unitChange}
                         percent={comparison.unitPercent}
@@ -810,6 +864,8 @@ export function ProjectStreamCard({
               previousYear={previous.period_year}
               current={lineTotals(items, comparisonMonths)}
               previous={lineTotals(previousItems, comparisonMonths)}
+              currentFiled={months}
+              previousFiled={previousMonths}
               showUnits={tracksUnits}
             />
 
@@ -822,7 +878,7 @@ export function ProjectStreamCard({
                 This is also where the month range went when the heading above
                 stopped carrying it. A range is a qualification, and it belongs
                 next to the thing it qualifies rather than in front of it. */}
-            <p className="text-xs text-muted-foreground">
+            <p className="type-caption text-muted-foreground">
               The figures above compare {monthRangeLabel(comparison.months)} —{" "}
               {comparison.months.length === 1
                 ? "the only month"

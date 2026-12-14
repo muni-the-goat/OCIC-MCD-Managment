@@ -27,8 +27,11 @@ export const metadata = { title: "Project monthly report" };
 // same one the dashboard makes: a month nobody has filled in is not a month that
 // earned nothing, and pre-filling zeros would turn every unreported row into a
 // reported one the moment somebody saved.
-function cell(value: number): string {
-  return value === 0 ? "" : String(value);
+// Blank for a month nobody has filed, so the boxes read as not yet entered. A
+// month filed as $0 shows its zeros, so reopening it shows what was said — and
+// saving it again without touching those boxes keeps it filed.
+function cell(value: number, filed: boolean): string {
+  return value === 0 && !filed ? "" : String(value);
 }
 
 export default async function NewProjectReportPage({
@@ -81,6 +84,7 @@ export default async function NewProjectReportPage({
       reports.get(streamKey(project, stream)) ?? {};
     const source = current?.items.length ? current : previous;
     const carriedForward = !current?.items.length;
+    const filed = current?.reported_months.includes(month) ?? false;
 
     const rows: StreamRow[] = (source?.items ?? []).map((item) => ({
       category: item.category?.trim() || UNASSIGNED_CATEGORY,
@@ -88,11 +92,13 @@ export default async function NewProjectReportPage({
       // Only the chosen month is loaded, and only from this year's report.
       // A carried-forward row set brings the names, never last year's money.
       amount:
-        carriedForward || !current ? "" : cell(Number(item[amountKey] ?? 0)),
+        carriedForward || !current
+          ? ""
+          : cell(Number(item[amountKey] ?? 0), filed),
       units:
         carriedForward || !current || !streamTracksUnits(stream)
           ? ""
-          : cell(Number(item[unitKey] ?? 0)),
+          : cell(Number(item[unitKey] ?? 0), filed),
       // What the row is stored under in *this* year's report, so a rename can
       // move it. A carried-forward row has no such name — it is last year's row
       // offered as a starting point, and this year has never held it — so it is
@@ -120,16 +126,20 @@ export default async function NewProjectReportPage({
   });
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Project monthly report
-        </h1>
-        <p className="text-sm text-muted-foreground">
+    <div className="mx-auto w-full max-w-5xl space-y-8">
+      {/* The report form's header: what is being filed above a large title,
+          and one sentence saying how the form ends. */}
+      <header className="space-y-2">
+        <p className="type-eyebrow">
           {projects.find((entry) => entry.id === project)?.label} ·{" "}
-          {MONTH_NAMES[month - 1]} {year}. Saving writes this month only.
+          {MONTH_NAMES[month - 1]} {year}
         </p>
-      </div>
+        <h1 className="type-title text-balance">Project monthly report</h1>
+        <p className="type-subtitle">
+          Saving writes this month only — every other month on the report is
+          left as it is.
+        </p>
+      </header>
       {/* Keyed on the period, so changing it remounts the form with that
           month's figures. The rows are useState seeded from initialRows, and
           useState does not re-seed on a re-render — without the key, navigating

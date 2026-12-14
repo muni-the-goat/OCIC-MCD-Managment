@@ -4,7 +4,7 @@ import type { ProjectRecord } from "@/lib/project-reports";
 import type { ProjectReport, ProjectStream } from "@/lib/types";
 
 const SELECT =
-  "id, project_id, stream, period_year, updated_at, items:project_report_items(*)";
+  "id, project_id, stream, period_year, updated_at, reported_months, items:project_report_items(*)";
 
 function sortItems(report: ProjectReport): ProjectReport {
   return {
