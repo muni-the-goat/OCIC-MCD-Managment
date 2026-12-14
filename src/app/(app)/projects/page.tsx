@@ -17,6 +17,7 @@ import {
   parseCategorySelection,
   parseMonthSelection,
   projectPeriodLabel,
+  restrictMarkedMonths,
   restrictToMonth,
 } from "@/lib/project-reports";
 import {
@@ -129,6 +130,7 @@ export default async function ProjectsPage({
             filterItems(report.items, selection),
             month
           ),
+          reported_months: restrictMarkedMonths(report.reported_months, month),
         }
       : null;
 

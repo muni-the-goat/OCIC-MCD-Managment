@@ -88,20 +88,28 @@ function tableWidth(
 //
 // An unreported month is a single em dash for the whole cell, not a dash *and*
 // an empty unit count — "— — units" was three glyphs to say nothing twice.
-// Zero is never rendered as $0.00: July has not happened yet, and showing it as
-// no income would be a claim rather than a gap.
+// Zero is not rendered as $0.00 by default: July has not happened yet, and
+// showing it as no income would be a claim rather than a gap.
+//
+// `zero` is the exception, for a cell that is known to be a reported total — a
+// month filed as $0 says "no sales", and its Total row should say so in
+// figures. Category cells keep their dash: in a reported month it already
+// reads as "none of this kind", and a column of $0.00 would bury the one line
+// that did sell.
 function Figure({
   amount,
   units,
   showUnits,
   strong,
+  zero,
 }: {
   amount: number;
   units: number;
   showUnits: boolean;
   strong?: boolean;
+  zero?: boolean;
 }) {
-  if (amount === 0 && units === 0) {
+  if (amount === 0 && units === 0 && !zero) {
     return <span className="text-muted-foreground">—</span>;
   }
 
@@ -139,12 +147,17 @@ function ChangeFigure({
   current,
   previous,
   showUnits,
+  filed = false,
 }: {
   current: { amount: number; units: number };
   previous: { amount: number; units: number };
   showUnits: boolean;
+  // Either year filed this month, possibly as $0 — in which case two zeros are
+  // "no change", not a gap.
+  filed?: boolean;
 }) {
   const reported =
+    filed ||
     current.amount !== 0 ||
     current.units !== 0 ||
     previous.amount !== 0 ||
@@ -331,6 +344,11 @@ function FigureTable({
   footer?: TableLine;
 }) {
   const columns = 1 + months.length + (showsTotalColumn ? 1 : 0);
+  // A table of one line and no Total row: that line is the total, so a month
+  // filed as $0 shows $0.00 on it rather than a dash.
+  const lone =
+    !footer &&
+    sections.reduce((count, section) => count + section.lines.length, 0) === 1;
 
   return (
     <table
@@ -386,6 +404,7 @@ function FigureTable({
                     units={cell.units}
                     showUnits={showUnits}
                     strong={line.subtotal}
+                    zero={line.subtotal || lone}
                   />
                 </td>
               ))}
@@ -403,6 +422,7 @@ function FigureTable({
                     units={line.totals.total.units}
                     showUnits={showUnits}
                     strong
+                    zero={line.subtotal || lone}
                   />
                 </td>
               ) : null}
@@ -429,6 +449,7 @@ function FigureTable({
                   units={cell.units}
                   showUnits={showUnits}
                   strong
+                  zero
                 />
               </td>
             ))}
@@ -439,6 +460,7 @@ function FigureTable({
                   units={footer.totals.total.units}
                   showUnits={showUnits}
                   strong
+                  zero
                 />
               </td>
             ) : null}
@@ -470,6 +492,8 @@ function YearComparisonTable({
   previousYear,
   current,
   previous,
+  currentFiled,
+  previousFiled,
   showUnits,
 }: {
   caption: string;
@@ -478,6 +502,10 @@ function YearComparisonTable({
   previousYear: number;
   current: LineTotals;
   previous: LineTotals;
+  // The months each year reported, zero-based, so a month one year filed as
+  // $0 reads $0.00 on that year's row rather than a dash.
+  currentFiled: readonly number[];
+  previousFiled: readonly number[];
   showUnits: boolean;
 }) {
   const showsTotalColumn = months.length > 1;
@@ -506,9 +534,9 @@ function YearComparisonTable({
               the same order as the figures above, and as the change row's sign,
               which is this year minus last. */}
           {[
-            { year: currentYear, totals: current },
-            { year: previousYear, totals: previous },
-          ].map(({ year, totals }) => (
+            { year: currentYear, totals: current, filed: currentFiled },
+            { year: previousYear, totals: previous, filed: previousFiled },
+          ].map(({ year, totals, filed }) => (
             <tr key={year} className="group">
               <th
                 scope="row"
@@ -525,6 +553,7 @@ function YearComparisonTable({
                     amount={cell.amount}
                     units={cell.units}
                     showUnits={showUnits}
+                    zero={filed.includes(months[slot])}
                   />
                 </td>
               ))}
@@ -535,6 +564,7 @@ function YearComparisonTable({
                     units={totals.total.units}
                     showUnits={showUnits}
                     strong
+                    zero={months.some((month) => filed.includes(month))}
                   />
                 </td>
               ) : null}
@@ -556,6 +586,10 @@ function YearComparisonTable({
                   current={cell}
                   previous={previous.cells[slot]}
                   showUnits={showUnits}
+                  filed={
+                    currentFiled.includes(months[slot]) ||
+                    previousFiled.includes(months[slot])
+                  }
                 />
               </td>
             ))}
@@ -565,6 +599,7 @@ function YearComparisonTable({
                   current={current.total}
                   previous={previous.total}
                   showUnits={showUnits}
+                  filed
                 />
               </td>
             ) : null}
@@ -604,10 +639,21 @@ export function ProjectStreamCard({
   const items = current?.items ?? [];
   const previousItems = previous?.items ?? [];
   const tracksUnits = streamTracksUnits(stream);
-  const months = reportedMonths(items);
+  const months = reportedMonths(items, current?.reported_months);
+  const previousMonths = reportedMonths(
+    previousItems,
+    previous?.reported_months
+  );
   const bands = groupIntoBands(items, selection);
   const showsTotal = showsGrandTotal(bands);
-  const comparison = previous ? compareYears(items, previousItems) : null;
+  const comparison = previous
+    ? compareYears(
+        items,
+        previousItems,
+        current?.reported_months,
+        previous.reported_months
+      )
+    : null;
   const properties = hasNamedProperties(items) ? propertyGroups(items) : [];
   // With one month reported, a year column would repeat that month exactly.
   // Every table on the card asks this, so a month-filtered view does not leave
@@ -678,9 +724,7 @@ export function ProjectStreamCard({
   // though this year has not reached it. A month neither year reported is not
   // on the axis at all — that is a gap in the calendar, not in the data.
   const comparisonMonths = previous
-    ? [
-        ...new Set([...reportedMonths(items), ...reportedMonths(previousItems)]),
-      ].sort((a, b) => a - b)
+    ? [...new Set([...months, ...previousMonths])].sort((a, b) => a - b)
     : [];
 
   return (
@@ -820,6 +864,8 @@ export function ProjectStreamCard({
               previousYear={previous.period_year}
               current={lineTotals(items, comparisonMonths)}
               previous={lineTotals(previousItems, comparisonMonths)}
+              currentFiled={months}
+              previousFiled={previousMonths}
               showUnits={tracksUnits}
             />
 

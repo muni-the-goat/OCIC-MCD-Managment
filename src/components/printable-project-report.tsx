@@ -65,6 +65,10 @@ function units(n: number) {
 // something was filed under the category at all. A category nobody has put a
 // unit in is a gap all the way down, and "$0.00" there would be the document
 // claiming the category traded nothing this year.
+//
+// A month's Total and subtotal cells count as totals too. Every month column is
+// a reported month, so a zero there is a month filed as $0 — "no sales" — and
+// the document states it.
 function Figure({
   totals,
   tracksUnits,
@@ -78,7 +82,9 @@ function Figure({
     <>
       {isTotal ? currency.format(totals.amount) : cell(totals.amount)}
       {tracksUnits ? (
-        <span className="pt-sub">{units(totals.units)}</span>
+        <span className="pt-sub">
+          {isTotal ? String(totals.units) : units(totals.units)}
+        </span>
       ) : null}
     </>
   );
@@ -137,12 +143,17 @@ function Change({
   current,
   previous,
   tracksUnits,
+  filed = false,
 }: {
   current: StreamTotals;
   previous: StreamTotals;
   tracksUnits: boolean;
+  // Both years filed this month, possibly as $0: two zeros are then "no
+  // change", not a gap.
+  filed?: boolean;
 }) {
   const reported =
+    filed ||
     current.amount !== 0 ||
     current.units !== 0 ||
     previous.amount !== 0 ||
@@ -240,12 +251,17 @@ export function PrintableProjectReport({
           streams.map(({ stream, current, previous }) => {
             const items = current?.items ?? [];
             const tracksUnits = streamTracksUnits(stream);
-            const months = reportedMonths(items);
+            const months = reportedMonths(items, current?.reported_months);
             const totals = yearTotals(items);
             const bands = groupIntoBands(items, selection);
             const showsTotal = showsGrandTotal(bands);
             const comparison = previous
-              ? compareYears(items, previous.items)
+              ? compareYears(
+                  items,
+                  previous.items,
+                  current?.reported_months,
+                  previous.reported_months
+                )
               : null;
             const compareMonths = comparison?.months ?? [];
             const currentLine = lineTotals(items, compareMonths);
@@ -316,6 +332,9 @@ export function PrintableProjectReport({
                                         monthIndex
                                       )}
                                       tracksUnits={tracksUnits}
+                                      // One line and no Total row: this line
+                                      // is the total.
+                                      isTotal={!showsTotal}
                                     />
                                   </td>
                                 ))}
@@ -341,6 +360,7 @@ export function PrintableProjectReport({
                                         monthIndex
                                       )}
                                       tracksUnits={tracksUnits}
+                                      isTotal
                                     />
                                   </td>
                                 ))}
@@ -367,6 +387,7 @@ export function PrintableProjectReport({
                                 <Figure
                                   totals={monthTotals(items, monthIndex)}
                                   tracksUnits={tracksUnits}
+                                  isTotal
                                 />
                               </td>
                             ))}
@@ -508,9 +529,12 @@ export function PrintableProjectReport({
                                     key={comparison.months[slot]}
                                     className="pt-num"
                                   >
+                                    {/* Only months both years filed are on
+                                        this grid, so a zero is a $0 month. */}
                                     <Figure
                                       totals={line}
                                       tracksUnits={tracksUnits}
+                                      isTotal
                                     />
                                   </td>
                                 ))}
@@ -533,6 +557,7 @@ export function PrintableProjectReport({
                                     current={line}
                                     previous={previousLine.cells[slot]}
                                     tracksUnits={tracksUnits}
+                                    filed
                                   />
                                 </td>
                               ))}
@@ -542,6 +567,7 @@ export function PrintableProjectReport({
                                     current={currentLine.total}
                                     previous={previousLine.total}
                                     tracksUnits={tracksUnits}
+                                    filed
                                   />
                                 </td>
                               ) : null}

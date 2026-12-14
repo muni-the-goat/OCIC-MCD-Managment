@@ -128,12 +128,30 @@ export function lineTotals(
 // Which months have actually been reported, so the table stops at June rather
 // than trailing six empty columns for a year that is half done — and so the
 // year-on-year comparison compares like periods.
+//
+// A month is reported when a row holds a figure for it, or when the report
+// marks it as filed — which is how a month with no sales at all gets its
+// column. The figures alone cannot say that: an empty month and a $0 month are
+// the same row of zeros. `marked` is the report's reported_months, one-based
+// as stored; the result is zero-based, like every month index in this file.
 export function reportedMonths(
-  items: readonly ProjectReportItem[]
+  items: readonly ProjectReportItem[],
+  marked: readonly number[] = []
 ): number[] {
-  return MONTH_KEYS.map((_, index) => index).filter((index) =>
-    isReportedMonth(items, index)
+  return MONTH_KEYS.map((_, index) => index).filter(
+    (index) => marked.includes(index + 1) || isReportedMonth(items, index)
   );
+}
+
+// The marks that survive the month filter, so a table asked for March does not
+// grow a November column because November was filed as $0. restrictToMonth()
+// does the same to the figures.
+export function restrictMarkedMonths(
+  marked: readonly number[] | undefined,
+  month: MonthSelection
+): number[] {
+  const all = [...(marked ?? [])];
+  return month === null ? all : all.filter((m) => m === month + 1);
 }
 
 // One month of the year, or all twelve.
@@ -224,10 +242,15 @@ export interface Comparison {
 // the chance of that drifting again.
 export function compareYears(
   current: readonly ProjectReportItem[],
-  previous: readonly ProjectReportItem[]
+  previous: readonly ProjectReportItem[],
+  // Each year's reported_months, so a month filed as $0 in both years is
+  // compared rather than skipped.
+  currentMarked: readonly number[] = [],
+  previousMarked: readonly number[] = []
 ): Comparison {
-  const shared = reportedMonths(current).filter((month) =>
-    reportedMonths(previous).includes(month)
+  const previousMonths = reportedMonths(previous, previousMarked);
+  const shared = reportedMonths(current, currentMarked).filter((month) =>
+    previousMonths.includes(month)
   );
 
   const sum = (items: readonly ProjectReportItem[]): StreamTotals =>

@@ -48,6 +48,7 @@ import {
   projectPeriodLabel,
   propertyComparison,
   reportedMonths,
+  restrictMarkedMonths,
   restrictToMonth,
   yearTotals,
 } from "@/lib/project-reports";
@@ -210,6 +211,7 @@ export default async function ProjectsDashboardPage({
             filterItems(report.items, selection),
             month
           ),
+          reported_months: restrictMarkedMonths(report.reported_months, month),
         }
       : null;
 
@@ -224,8 +226,12 @@ export default async function ProjectsDashboardPage({
 
         // Both years' months, so a month only last year reported still gets
         // its place on the axis rather than silently leaving it.
-        const currentMonths = new Set(reportedMonths(items));
-        const previousMonths = new Set(reportedMonths(previousItems));
+        const currentMonths = new Set(
+          reportedMonths(items, current?.reported_months)
+        );
+        const previousMonths = new Set(
+          reportedMonths(previousItems, previous?.reported_months)
+        );
         const months = [
           ...new Set([...currentMonths, ...previousMonths]),
         ].sort((a, b) => a - b);
@@ -237,7 +243,14 @@ export default async function ProjectsDashboardPage({
           // year reported keeps its place on the chart. Whether the *card*
           // appears at all is a different question, and this is it.
           reported: currentMonths.size > 0,
-          comparison: previous ? compareYears(items, previous.items) : null,
+          comparison: previous
+            ? compareYears(
+                items,
+                previous.items,
+                current?.reported_months,
+                previous.reported_months
+              )
+            : null,
           // What this year alone reported, for the figures block on a card
           // whose month chart has stood down and which has no earlier year to
           // set itself against.
@@ -271,10 +284,12 @@ export default async function ProjectsDashboardPage({
           ),
         };
       })
-      // A stream with nothing in it this period stands down rather than
+      // A stream with nothing filed this period stands down rather than
       // heading a card whose figure is $0.00 — which is a claim that it
       // traded nothing, not that nobody has filed it yet. Pick a month sales
-      // has not reached and that is exactly the difference. Where every
+      // has not reached and that is exactly the difference. A month filed as
+      // $0 is reported, and its card does show $0.00, because that claim is
+      // then true. Where every
       // stream stands down, the page's own empty state says so by name.
       .filter((entry) => entry.reported),
   }));

@@ -82,6 +82,10 @@ interface Row {
   original: string;
   amount: number;
   units: number;
+  // Whether either figure box had anything in it, a typed 0 included. A blank
+  // box and a 0 both parse to zero; only this tells "no sales" from "not
+  // entered".
+  filled: boolean;
 }
 
 // Everything the save needs, checked before a single row is written.
@@ -92,7 +96,14 @@ interface Row {
 // can be made from the form alone is made here, which leaves a genuine database
 // failure as the only way to get a partial write, and that one says so.
 interface Plan {
-  streams: { stream: ProjectStream; rows: Row[]; seeded: boolean }[];
+  // `filed` is whether this month was filled in for the stream — the fact the
+  // report's reported_months records.
+  streams: {
+    stream: ProjectStream;
+    rows: Row[];
+    seeded: boolean;
+    filed: boolean;
+  }[];
 }
 
 function collect(formData: FormData): Plan | { error: string } {
@@ -111,6 +122,7 @@ function collect(formData: FormData): Plan | { error: string } {
         original: "",
         amount: 0,
         units: 0,
+        filled: false,
       } as Row);
 
     const value = String(raw ?? "");
@@ -121,10 +133,12 @@ function collect(formData: FormData): Plan | { error: string } {
     } else if (field === "category") {
       row.category = value.trim() || UNASSIGNED_CATEGORY;
     } else if (field === "amount") {
+      if (value.trim() !== "") row.filled = true;
       const amount = parseAmountInput(value);
       if (amount === null) return { error: `"${value}" is not a valid amount` };
       row.amount = amount;
     } else {
+      if (value.trim() !== "") row.filled = true;
       const units = parseUnitsInput(value);
       if (units === null) {
         return { error: `"${value}" is not a valid unit count` };
@@ -149,11 +163,17 @@ function collect(formData: FormData): Plan | { error: string } {
   if (present.size === 0) return { error: "Nothing to save" };
 
   const streams = PROJECT_STREAMS.filter((stream) => present.has(stream))
-    .map((stream) => ({
-      stream,
-      rows: [...rows.values()].filter((row) => row.stream === stream),
-      seeded: present.get(stream) === "seeded",
-    }))
+    .map((stream) => {
+      const streamRows = [...rows.values()].filter(
+        (row) => row.stream === stream
+      );
+      return {
+        stream,
+        rows: streamRows,
+        seeded: present.get(stream) === "seeded",
+        filed: streamRows.some((row) => row.filled),
+      };
+    })
     // A stream this year's report has never held is only written once somebody
     // puts a figure in it. Opening one anyway is what put two empty Chroy
     // Changvar Bay property management reports in the database — an absent
@@ -166,18 +186,19 @@ function collect(formData: FormData): Plan | { error: string } {
     // the year every time somebody saved a month of sales, with seven of last
     // year's properties in it at zero.
     //
+    // A typed 0 is a figure. Carried-forward boxes arrive blank, so typing 0
+    // into one is somebody saying the stream had nothing this month, and that
+    // is worth a report; leaving it blank still opens nothing.
+    //
     // A stream that arrived with rows always runs, even when it posts none:
     // that is every row having been removed, which is a deletion to carry out
     // rather than nothing to do.
-    .filter(
-      ({ rows: streamRows, seeded }) =>
-        seeded || streamRows.some((row) => row.amount !== 0 || row.units !== 0)
-    );
+    .filter(({ seeded, filed }) => seeded || filed);
 
   if (streams.length === 0) {
     return {
       error:
-        "Nothing to save — add a figure to at least one row before saving.",
+        "Nothing to save — add a figure to at least one row before saving. For a month with no sales, type 0.",
     };
   }
 
@@ -277,7 +298,7 @@ export async function saveProjectMonth(
           } already saved.`,
   });
 
-  for (const { stream, rows: streamRows } of plan.streams) {
+  for (const { stream, rows: streamRows, filed } of plan.streams) {
     // The year's report is created on first save rather than up front, so a
     // year nobody has reported yet leaves no empty shell behind.
     const { data: report, error: reportError } = await supabase
@@ -291,7 +312,7 @@ export async function saveProjectMonth(
         },
         { onConflict: "project_id,stream,period_year" }
       )
-      .select("id")
+      .select("id, reported_months")
       .single();
     if (reportError || !report) {
       return stopped(reportError?.message ?? "Could not open the report.");
@@ -367,6 +388,27 @@ export async function saveProjectMonth(
         .from("project_report_items")
         .upsert(payload, { onConflict: "report_id,name" });
       if (itemError) return stopped(describeWriteError(itemError));
+    }
+
+    // Record whether this month was filed, so a month of $0 is shown as $0
+    // rather than as a month nobody has entered. Filling any box — a 0
+    // included — files it; leaving every box blank takes it back off. The
+    // other eleven months' marks are left exactly as they were, as the
+    // figures are. Written after the figures, so a save that fails part-way
+    // never leaves a month marked as filed without them.
+    const marked = ((report.reported_months ?? []) as number[]).filter(
+      (m) => m !== month
+    );
+    const nextMarked = filed
+      ? [...marked, month].sort((a, b) => a - b)
+      : marked;
+    const wasMarked = (report.reported_months ?? []).includes(month);
+    if (filed !== wasMarked) {
+      const { error: markError } = await supabase
+        .from("project_reports")
+        .update({ reported_months: nextMarked })
+        .eq("id", report.id);
+      if (markError) return stopped(describeWriteError(markError));
     }
 
     written.push(stream);

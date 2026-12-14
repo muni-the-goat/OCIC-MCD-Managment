@@ -349,6 +349,10 @@ export interface ProjectReport {
   stream: ProjectStream;
   period_year: number;
   updated_at: string;
+  // The months somebody filed for this report, one-based (11 is November) —
+  // including a month filed as $0, which the figures alone cannot tell apart
+  // from a month nobody has entered. See migration 0031.
+  reported_months: number[];
   items: ProjectReportItem[];
 }
 
@@ -356,10 +360,10 @@ export function itemUnitTotal(item: MonthlyUnits): number {
   return UNIT_KEYS.reduce((sum, key) => sum + Number(item[key] ?? 0), 0);
 }
 
-// A month with no figures is an unreported month, not a month in which nothing
-// happened, and the two must not look the same. Everything downstream — the
-// cell renderer, the year-to-date range, the comparison — asks this rather than
-// testing for zero, so the distinction is made once.
+// Whether any row holds a figure for the month. A month with no figures is an
+// unreported month unless the report says otherwise: a month filed as $0 is
+// marked in reported_months (migration 0031), and reportedMonths() in
+// project-reports.ts asks both, so the distinction is made once.
 export function isReportedMonth(
   items: readonly (MonthlyAmounts & Partial<MonthlyUnits>)[],
   monthIndex: number
