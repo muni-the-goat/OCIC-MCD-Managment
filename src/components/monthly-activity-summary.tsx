@@ -74,12 +74,13 @@ export async function MonthlyActivitySummary({
   // than a permission — a Head of Department may read every activity report, and
   // this card still points them at the Managers who report to them.
   //
-  //   every author     Admin, VP Assistant
+  //   every author     Admin, Coordinator, VP Assistant
   //   Managers only    Head of Department, Vice President
   //   own reports      everyone else
   const scopesToManagers =
     role === "head_of_department" || role === "vice_president";
-  const seesEveryAuthor = role === "admin" || role === "vp_assistant";
+  const seesEveryAuthor =
+    role === "admin" || role === "coordinator" || role === "vp_assistant";
   const canFilterAuthors = seesEveryAuthor || scopesToManagers;
   const selectedYear = validYear(year);
 
