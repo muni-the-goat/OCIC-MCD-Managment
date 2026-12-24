@@ -20,6 +20,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { BudgetGrid } from "@/components/budget-grid";
 import {
+  canEditAnyReport,
   canManageAnyReport,
   canMarkReviewed,
   canRejectReport,
@@ -118,11 +119,12 @@ export default async function ReportDetailPage({
 
   const isAuthor = report.author_id === profile.id;
   const privileged = canManageAnyReport(profile.role);
-  const canEdit = isAuthor || privileged;
+  // Wider than deleting: a Coordinator corrects a report and cannot remove one.
+  const mayEditAny = canEditAnyReport(profile.role);
+  const canEdit = isAuthor || mayEditAny;
   const canDelete = (isAuthor && report.status === "draft") || privileged;
   // Every reviewer reaches every report since 0029, so which decision a role
-  // may make is the whole of the question. A Coordinator can approve and still
-  // cannot reject.
+  // may make is the whole of the question.
   const canApprove = canMarkReviewed(profile.role);
   const canReject = canRejectReport(profile.role);
   // Self-review is permitted for every role that can decide at all.
@@ -147,7 +149,7 @@ export default async function ReportDetailPage({
     <div
       className={`mx-auto w-full space-y-8 ${report.type === "budget" ? "max-w-6xl" : "max-w-4xl"}`}
     >
-      {justSubmitted ? <ReportSubmittedDialog locked={!privileged} /> : null}
+      {justSubmitted ? <ReportSubmittedDialog locked={!mayEditAny} /> : null}
       <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
         <div className="min-w-0 space-y-2">
           {/* What kind of report and which month, above the title, the way

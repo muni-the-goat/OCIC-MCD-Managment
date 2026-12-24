@@ -48,6 +48,7 @@ export function SubmitCheckDialog({
   onConfirm,
   pending,
   disabled,
+  correcting = false,
 }: {
   // Read at the moment of pressing, not on every render: the month, the title
   // and every figure can change right up until then.
@@ -55,6 +56,9 @@ export function SubmitCheckDialog({
   onConfirm: () => void;
   pending: boolean;
   disabled: boolean;
+  // Saving a correction to a report somebody else has already filed, rather
+  // than submitting one's own. Same check, different words.
+  correcting?: boolean;
 }) {
   const [check, setCheck] = useState<SubmitCheck | null>(null);
 
@@ -63,11 +67,11 @@ export function SubmitCheckDialog({
       <ActionButton
         type="button"
         pending={pending}
-        pendingLabel="Submitting…"
+        pendingLabel={correcting ? "Saving…" : "Submitting…"}
         disabled={disabled}
         onClick={() => setCheck(summarise())}
       >
-        Submit for review
+        {correcting ? "Save changes" : "Submit for review"}
       </ActionButton>
 
       <Dialog
@@ -118,7 +122,10 @@ export function SubmitCheckDialog({
 
               {check.duplicate ? (
                 <Warning>
-                  You already have a report filed under {check.period} —{" "}
+                  {correcting
+                    ? "This author already has"
+                    : "You already have"}{" "}
+                  a report filed under {check.period} —{" "}
                   <strong className="font-medium">
                     {check.duplicate.title || "Untitled"}
                   </strong>
@@ -148,7 +155,7 @@ export function SubmitCheckDialog({
                     onConfirm();
                   }}
                 >
-                  Yes, submit it
+                  {correcting ? "Yes, save it" : "Yes, submit it"}
                 </Button>
                 <Button
                   variant="ghost"

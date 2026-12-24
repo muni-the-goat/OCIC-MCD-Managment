@@ -56,12 +56,13 @@ capability is defined separately, and the two deliberately come apart.
 | **Vice President** | Projects side + account management. Reads no MCD report |
 | **Head of Department** | Admin-equivalent on MCD reports and accounts, except cannot reset passwords. The only role that sets the approved annual budget |
 | **VP Assistant** | Compiles the three project reports. Nothing else — no MCD reports, no Users page |
-| **Coordinator** | Reads every non-draft *budget* report office-wide and may approve (never reject). Can reset non-privileged passwords |
+| **Coordinator** | Reads every non-draft report office-wide, may approve or reject it, and may edit it (never delete). Can reset non-privileged passwords |
 | **Manager** | Sees only their own reports and their own expenses. Read-only Users page |
 | **Staff** | Creates, edits and submits their own reports; comments on them |
 
-Approving and rejecting are two separate permissions. Rejection creates work for
-someone else, so it stays with Admin, Vice President and Head of Department.
+Approving, rejecting, editing and deleting someone else's report are separate
+permissions. Admin and Head of Department hold all four; a Coordinator holds all
+but deleting.
 
 `src/lib/roles.ts` is the single written statement of this policy, with the
 reasoning for each carve-out in comments. `PROGRESS.md` holds the longer history.

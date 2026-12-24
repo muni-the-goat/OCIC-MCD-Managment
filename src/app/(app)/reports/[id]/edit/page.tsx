@@ -1,7 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 import { FormHeader } from "@/components/form-header";
 import { ReportForm } from "@/components/report-form";
-import { canManageAnyReport, getProfile } from "@/lib/auth";
+import {
+  canEditAnyReport,
+  editKeepsReportFiled,
+  getProfile,
+} from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { FiledPeriod } from "@/lib/submit-check";
 import { reportTypeLabel, type BudgetItem, type Report } from "@/lib/types";
@@ -24,9 +28,8 @@ export default async function EditReportPage({
   if (!data) notFound();
 
   const report = data as Report;
-  const editable =
-    report.author_id === profile.id || canManageAnyReport(profile.role);
-  if (!editable) redirect(`/reports/${id}`);
+  const isAuthor = report.author_id === profile.id;
+  if (!isAuthor && !canEditAnyReport(profile.role)) redirect(`/reports/${id}`);
 
   // Scoped to the report's own author rather than to whoever is editing: an
   // Admin fixing somebody else's report wants to be warned about that person's
@@ -59,7 +62,8 @@ export default async function EditReportPage({
         report={report}
         budgetItems={budgetItems}
         filedPeriods={(filed ?? []) as FiledPeriod[]}
-        locksOnSubmit={!canManageAnyReport(profile.role)}
+        locksOnSubmit={!canEditAnyReport(profile.role)}
+        keepsFiled={editKeepsReportFiled(profile.role, isAuthor)}
       />
     </div>
   );

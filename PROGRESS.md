@@ -2,11 +2,11 @@
 
 ## Current status
 
-**In production and in daily use.** GitHub `main` deploys to Vercel automatically; every migration through `0030` is applied to the Supabase project. The office files two kinds of marketing report and the Vice President's side files three project reports, and both halves have been through real use by the people who own them.
+**In production and in daily use.** GitHub `main` deploys to Vercel automatically; every migration through `0032` is applied to the Supabase project. The office files two kinds of marketing report and the Vice President's side files three project reports, and both halves have been through real use by the people who own them.
 
 What has settled since the first launch push:
 
-- **The Coordinator is the office's reporting oversight.** They read every submitted report of both types (`0029`) and may approve or reject either (`0030`). See **Review workflow and enforcement**, and the note under it on the one thing that model does not yet do.
+- **The Coordinator is the office's reporting oversight.** They read every submitted report of both types (`0029`) may approve or reject either (`0030`), and may edit either (`0032`). See **Review workflow and enforcement**, and the note under it on the one thing that model does not yet do.
 - **The monthly activity report is prose and attachments**, not structured fields — see **Monthly activity report — structured activity data**, which records why they were removed and what a rebuild has to reckon with.
 - **The projects side is complete through the dashboard and its PDF**, including the year-against-year comparison table and the category filter.
 - The team's real January–June 2026 spend is seeded — see **Seeded data — Actual Expenses 2026** for what reconciles and the two figures that do not.
@@ -41,7 +41,7 @@ The office hierarchy, most senior first:
 
 **Admin › Vice President › Head of Department › VP Assistant › Coordinator › Manager › Staff**
 
-`roleRank()` in `src/lib/roles.ts` is that ordering, and `outranksOrEquals()` answers "may this account act on that one" — you reach accounts at or below your own rank, never above. It is seniority, deliberately *not* a capability ordering, and the two come apart in both directions: a Coordinator ranks above a Manager and still cannot edit anyone's report, and a VP Assistant ranks above a Coordinator while holding no decision power at all.
+`roleRank()` in `src/lib/roles.ts` is that ordering, and `outranksOrEquals()` answers "may this account act on that one" — you reach accounts at or below your own rank, never above. It is seniority, deliberately *not* a capability ordering, and the two come apart: a VP Assistant ranks above a Coordinator while holding no decision power at all.
 
 Approving and rejecting are two permissions, not one:
 
@@ -51,7 +51,7 @@ Approving and rejecting are two permissions, not one:
 | Vice President | ✅ | ✅ | ✅ |
 | Head of Department | ✅ | ✅ | ✅ |
 | VP Assistant | ❌ | ❌ | — |
-| Coordinator | ✅ budget reports and their own | ❌ | ✅ |
+| Coordinator | ✅ | ✅ | ✅ |
 | Manager | ❌ | ❌ | — |
 | Staff | ❌ | ❌ | — |
 
@@ -81,6 +81,16 @@ Rejection sends a report back with required feedback — the one decision that c
 - Ranks above Staff and below Coordinator in the hierarchy, which governs account management, not report capability.
 
 `profiles.department` records which department a person belongs to, but no visibility rule reads it. A Manager account is still treated as the expense owner for their department. See **Departments** and **Known limitations**.
+
+### Coordinator
+
+- Reads every non-draft report of both types, and approves or rejects it, including their own.
+- **Can edit any report that is not a draft** (`0032`): its fields, its line items and its attachments. `canEditAnyReport()` is the predicate and `edits_filed_reports()` its Postgres half.
+- **Their save never passes through a draft.** Every other save writes `draft` first and files the report at the end. A Coordinator cannot see someone else's draft, so theirs writes `submitted` directly, with the previous review cleared. `editKeepsReportFiled()` is that rule, and it is why they get one "Save changes" button and no "Save draft" on someone else's report.
+- **Cannot delete someone else's report**, and has no bulk delete. That stays with `canManageAnyReport()`.
+- **Cannot change who a report belongs to.** Update policies are OR-ed, so the edit policy together with the author's own would have allowed it; the `reports_enforce_author_unchanged` trigger refuses it.
+- An edit leaves no record of who made it: `reports` stores a reviewer, not an editor. The same is true of an Admin's or a Head of Department's edit.
+- Can reset non-privileged passwords; cannot invite, change roles or delete users.
 
 ### Head of Department
 
@@ -785,8 +795,10 @@ Same machinery as the budget documents — `.print-only`, the letterhead, the `p
 28. `0028_ccb_leasing_line_is_commercial.sql` — renames Chroy Changvar Bay's leasing line from External to Commercial, at the Vice President's request, in both years at once. A unit's name is its identity here and `propertyComparison()` matches year against year on it, so renaming 2026 alone would have invented a second property rather than relabelled one. The category is deliberately left Unassigned — filing it under Commercial was offered and declined. **Applied.**
 29. `0029_coordinator_sees_every_submitted_report.sql` — gives the Coordinator every submitted report, of both types. They had the office's budget reports since `0012` and nothing else, on the reading that their oversight was spend; the office's reading is that it is the reporting. Four scattered clauses had to move in step — `reports: select`, `can_view_report()`, `reports: review submitted` and `enforce_report_review_transition()`. Drafts stay private to their author. **Applied.**
 30. `0030_coordinator_may_reject.sql` — closes the split `0014` opened: a Coordinator may now reject as well as approve, on both kinds of report. The rejection comment is still required, only a submitted report can be decided on, and `can_edit_report()` is untouched. Rather than change the same clause in three shapes for the fourth time, the question moves into `public.reviews_reports()` and the policy, the RPC and the trigger all ask it. **Applied.**
+31. `0031_reported_months.sql` — adds `project_reports.reported_months`, so a month with no sales can be reported as $0 instead of reading as not entered.
+32. `0032_coordinator_may_edit_reports.sql` — lets a Coordinator edit any non-draft report. Adds `edits_filed_reports()`, widens `can_edit_report()`, adds the `reports: edit filed` policy (an edit may only land on `submitted` with no reviewer), and a trigger that keeps a report with its author. Drafts and deleting are unchanged. **Applied.**
 
-Migrations `0001`–`0030` are confirmed applied in Supabase. The operator runs each one as it is written, so a new migration should be recorded here as applied in the same commit as the SQL rather than left marked pending. Do not delete or rewrite an applied migration; add a new numbered migration for future database changes.
+Migrations `0001`–`0032` are confirmed applied in Supabase. The operator runs each one as it is written, so a new migration should be recorded here as applied in the same commit as the SQL rather than left marked pending. Do not delete or rewrite an applied migration; add a new numbered migration for future database changes.
 
 ## Departments
 
@@ -872,7 +884,7 @@ Department is otherwise still an attribute of a person — **no query filters on
 - GitHub repository: `muni-the-goat/OCIC-MCD-Managment`
 - Deployed branch: `main`
 - Hosting: Vercel, connected for automatic deployment from GitHub
-- Database: Supabase, migrations `0001`–`0030` applied
+- Database: Supabase, migrations `0001`–`0032` applied
 - Supabase region: Northeast Asia (Seoul)
 
 ## Acceptance checks
@@ -881,7 +893,7 @@ Production acceptance checks against the rules **as they stand**, not unfinished
 
 **Reports and review**
 
-1. A Coordinator sees every non-draft report of both types, sees no drafts but their own, and has both Approve and Reject on a submitted report — including one they authored.
+1. A Coordinator sees every non-draft report of both types, sees no drafts but their own, and has both Approve and Reject on a submitted report — including one they authored. They have Edit on every report they can see and no Delete on someone else's; saving an edit leaves it submitted, unreviewed, and still the author's.
 2. Rejecting without a comment is refused, at the RPC and at the trigger, not only in the form.
 3. Only a `submitted` report can be decided on; a decision cannot be revisited by deciding again.
 4. A Manager sees no other author's reports anywhere — no pending queue, no Author column, no author filter — and has no review control on any report.

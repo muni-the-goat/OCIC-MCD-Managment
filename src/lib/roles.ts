@@ -16,9 +16,8 @@ import type { AppRole } from "@/lib/types";
 //
 // Used for "may this account act on that one" — you reach accounts at or below
 // your own rank, never above. It is seniority, not capability, and the two come
-// apart in both directions: a Coordinator ranks above a Manager and still cannot
-// edit anyone's report, and a VP Assistant ranks above a Coordinator while
-// holding no decision power at all. Capability is the predicates below.
+// apart: a VP Assistant ranks above a Coordinator while holding no decision
+// power at all. Capability is the predicates below.
 const RANK: Record<AppRole, number> = {
   admin: 6,
   vice_president: 5,
@@ -176,10 +175,25 @@ export function canRejectReport(role: AppRole) {
 // misleads the next reader about what the rule depends on, so it is gone rather
 // than kept with its arguments underscored.
 
-// Editing and deleting a report someone else authored, and the Reports page's
-// bulk delete.
+// Full control of a report someone else authored: deleting it, the Reports
+// page's bulk delete, and moving it back to a draft.
 export function canManageAnyReport(role: AppRole) {
   return isPrivileged(role);
+}
+
+// Editing a report someone else authored. The Coordinator joined in 0032, so
+// that a wrong figure they find can be corrected rather than only sent back.
+// Deleting stayed with canManageAnyReport().
+export function canEditAnyReport(role: AppRole) {
+  return canManageAnyReport(role) || role === "coordinator";
+}
+
+// Whether an edit has to leave the report filed, rather than passing through a
+// draft the way every other save does. True for a Coordinator on someone else's
+// report: they cannot see another person's draft, so a save that made one would
+// lose sight of the report halfway through writing it.
+export function editKeepsReportFiled(role: AppRole, isAuthor: boolean) {
+  return !isAuthor && canEditAnyReport(role) && !canManageAnyReport(role);
 }
 
 // Inviting accounts, changing roles and departments, deleting users, and adding

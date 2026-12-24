@@ -37,6 +37,12 @@ Built with Next.js 16 (App Router) + Supabase (Auth, Postgres with Row Level Sec
    24. [`supabase/migrations/0024_item_identity_is_name.sql`](supabase/migrations/0024_item_identity_is_name.sql) — makes a unit's name its identity, so changing its category moves the row instead of cloning it
    25. [`supabase/migrations/0025_the_elysee_one_spelling.sql`](supabase/migrations/0025_the_elysee_one_spelling.sql) — settles The Elysée on one spelling, so the leasing and property management reports name the same building
    26. [`supabase/migrations/0026_login_attempt_throttle.sql`](supabase/migrations/0026_login_attempt_throttle.sql) — counts failed sign-ins per email and address, so guessing a password gets slower and the person is told to ask a coordinator or an administrator for a reset
+   27. [`supabase/migrations/0027_pr_communication_moves_to_monyrath.sql`](supabase/migrations/0027_pr_communication_moves_to_monyrath.sql) — moves the PR & Communication reports to Monyrath Hor's account
+   28. [`supabase/migrations/0028_ccb_leasing_line_is_commercial.sql`](supabase/migrations/0028_ccb_leasing_line_is_commercial.sql) — files the Chroy Changvar Bay leasing line under Commercial
+   29. [`supabase/migrations/0029_coordinator_sees_every_submitted_report.sql`](supabase/migrations/0029_coordinator_sees_every_submitted_report.sql) — lets a Coordinator read and approve every submitted report, of both types
+   30. [`supabase/migrations/0030_coordinator_may_reject.sql`](supabase/migrations/0030_coordinator_may_reject.sql) — lets a Coordinator reject a report as well as approve it
+   31. [`supabase/migrations/0031_reported_months.sql`](supabase/migrations/0031_reported_months.sql) — lets a project month be reported as $0
+   32. [`supabase/migrations/0032_coordinator_may_edit_reports.sql`](supabase/migrations/0032_coordinator_may_edit_reports.sql) — lets a Coordinator edit any report that is not a draft; deleting stays with Admin and Head of Department
 
 ### 2. Configure environment variables
 
@@ -78,7 +84,7 @@ Least senior first. Each row assumes the report-authoring capabilities of **Staf
 |---|---|
 | **Staff** | Create reports, edit any report they authored, submit revisions for review, and comment on their reports; revising a reviewed report requires a new review |
 | **Manager** | Sees only their own reports, and only their own reviewed expenses in the annual summary; can open the Users page read-only |
-| **Coordinator** | Reads every non-draft **budget** report across the office and may mark one reviewed, including their own; cannot reject anything, and sees no one else's activity reports. Can open the Users page and reset non-privileged passwords; cannot invite, change roles, delete users, or add a department |
+| **Coordinator** | Reads every non-draft report of both types across the office, may approve or reject one, including their own, and may edit one; an edited report goes back to submitted. Cannot see anyone else's drafts or delete a report they did not write. Can open the Users page and reset non-privileged passwords; cannot invite, change roles, delete users, or add a department |
 | **VP Assistant** | The same Projects side as the Vice President, without account management. Compiles and edits the three project reports and sees nothing else — no MCD reports, no dashboard, no Users page |
 | **Head of Department** | Admin-equivalent on MCD reports and accounts, with one exception: cannot reset a password. The only role that sets the approved annual budget. Does not see the Projects side |
 | **Vice President** | Lives on the **Projects** side: sales, leasing and property management across OCIC's projects, each year against the one before. Files the project monthly report. Still manages accounts, but reads no MCD report and no longer sets the approved annual budget |

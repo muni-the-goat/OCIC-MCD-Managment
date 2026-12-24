@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
+  canEditAnyReport,
   canManageAnyReport,
   canMarkReviewed,
   canRejectReport,
+  editKeepsReportFiled,
   getProfile,
 } from "@/lib/auth";
 import {
@@ -167,7 +169,11 @@ export async function saveReport(
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
-  const intent = formData.get("intent") === "submit" ? "submitted" : "draft";
+  let intent: "draft" | "submitted" =
+    formData.get("intent") === "submit" ? "submitted" : "draft";
+  // A Coordinator correcting someone else's report. It stays filed throughout:
+  // see editKeepsReportFiled().
+  let keepsFiled = false;
   const reportId = String(formData.get("report_id") ?? "") || null;
 
   if (
@@ -181,11 +187,17 @@ export async function saveReport(
   if (reportId) {
     const { data: existing, error } = await supabase
       .from("reports")
-      .select("id, type, budget_period")
+      .select("id, author_id, type, budget_period")
       .eq("id", reportId)
       .maybeSingle();
     if (error) return { error: error.message };
     if (!existing) return { error: "This report can no longer be edited" };
+    const isAuthor = existing.author_id === profile.id;
+    if (!isAuthor && !canEditAnyReport(profile.role)) {
+      return { error: "You do not have permission to edit this report" };
+    }
+    keepsFiled = editKeepsReportFiled(profile.role, isAuthor);
+    if (keepsFiled) intent = "submitted";
     if (existing.type !== parsed.data.type) {
       return { error: "The report type does not match the saved report" };
     }
@@ -260,6 +272,9 @@ export async function saveReport(
     // Keep the report editable while replacing its child rows and uploading
     // attachments. Moving it to submitted first would make can_edit_report()
     // false and cause the child writes to be rejected by RLS.
+    //
+    // keepsFiled is the exception, and the reverse of it: that editor may write
+    // to a filed report and cannot see someone else's draft.
     const { data: updated, error } = await supabase
       .from("reports")
       .update({
@@ -267,7 +282,7 @@ export async function saveReport(
         budget_period: parsed.data.budget_period,
         period_month: parsed.data.period_month,
         period_year: parsed.data.period_year,
-        status: "draft",
+        status: keepsFiled ? "submitted" : "draft",
         content,
         reviewed_by: null,
         reviewed_at: null,
@@ -329,7 +344,8 @@ export async function saveReport(
   }
 
   // Left as a draft so the browser can still write to it — can_edit_report()
-  // refuses an author's writes once their report is submitted.
+  // refuses an author's writes once their report is submitted. (A report that
+  // stays filed is not a draft here, and its editor may write to it as it is.)
   if (deferUploads) return { savedReportId: id };
 
   return finishSave(supabase, id, intent);
@@ -355,9 +371,19 @@ async function finishSave(
       };
     }
     if (!submitted) {
-      return {
-        error: "Report saved as a draft, but it could no longer be submitted",
-      };
+      // Nothing moved because nothing was a draft. That is the expected end of
+      // an edit that kept the report filed, so only a report that is not
+      // submitted either has gone wrong.
+      const { data: current } = await supabase
+        .from("reports")
+        .select("status")
+        .eq("id", id)
+        .maybeSingle();
+      if (current?.status !== "submitted") {
+        return {
+          error: "Report saved, but it could no longer be submitted",
+        };
+      }
     }
   }
 

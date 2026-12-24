@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/card";
 import { redirect } from "next/navigation";
 import {
-  canManageAnyReport,
+  canEditAnyReport,
   getProfile,
   livesOnProjectsOnly,
 } from "@/lib/auth";
@@ -91,7 +91,7 @@ export default async function NewReportPage({
           type={type}
           budgetHistory={budgetHistory}
           filedPeriods={(filed ?? []) as FiledPeriod[]}
-          locksOnSubmit={!canManageAnyReport(me.role)}
+          locksOnSubmit={!canEditAnyReport(me.role)}
         />
       </div>
     );

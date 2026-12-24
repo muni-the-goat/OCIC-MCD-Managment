@@ -150,7 +150,7 @@ export function ReportSubmittedDialog({ locked }: { locked: boolean }) {
 
                 Not for everyone, though — "reports: admin update" keeps an
                 Admin's write, and a Head of Department reaches the same rows
-                through canManageAnyReport(). Telling them their report is
+                through canEditAnyReport(). Telling them their report is
                 locked while the Edit button sits above the dialog would make
                 the sentence something to distrust rather than to read. */}
             {locked

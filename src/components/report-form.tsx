@@ -136,6 +136,7 @@ export function ReportForm({
   budgetHistory = [],
   filedPeriods = [],
   locksOnSubmit = true,
+  keepsFiled = false,
 }: {
   type: ReportType;
   report?: Report;
@@ -148,6 +149,9 @@ export function ReportForm({
   // that keep it, so the dialog does not warn them about something that will
   // not happen to them.
   locksOnSubmit?: boolean;
+  // A Coordinator correcting someone else's report. It goes back to submitted
+  // whatever is pressed, so there is one way to save and no draft to offer.
+  keepsFiled?: boolean;
 }) {
   // The files picked so far. useActionState swaps in the action from each
   // render, so the action below reads the current list.
@@ -203,7 +207,7 @@ export function ReportForm({
     );
     if (uploadError) {
       return {
-        error: `Your report was saved as a draft, but ${uploadError}. Press the button again to retry — files already attached are kept.`,
+        error: `${keepsFiled ? "Your changes were saved" : "Your report was saved as a draft"}, but ${uploadError}. Press the button again to retry — files already attached are kept.`,
       };
     }
 
@@ -429,8 +433,15 @@ export function ReportForm({
         </Alert>
       ) : null}
 
-      {report &&
-      (report.status === "submitted" || report.status === "reviewed") ? (
+      {keepsFiled ? (
+        <Alert>
+          <AlertDescription>
+            You are editing someone else&apos;s report. It stays theirs, and
+            saving puts it back to submitted, waiting for review.
+          </AlertDescription>
+        </Alert>
+      ) : report &&
+        (report.status === "submitted" || report.status === "reviewed") ? (
         <Alert>
           <AlertDescription>
             Editing this {report.status} report removes its current review
@@ -450,9 +461,11 @@ export function ReportForm({
               ? budgetPeriod === "monthly"
                 ? "Record actual expenses for one month. This report will be reviewed independently."
                 : "Record actual expenses for the full fiscal year in the Jan–Dec grid."
-              : report
-                ? "Update the report, then save it as a draft or submit it for review."
-                : "Fill in the report, then save it as a draft or submit it for review."}
+              : keepsFiled
+                ? "Correct the report, then save your changes."
+                : report
+                  ? "Update the report, then save it as a draft or submit it for review."
+                  : "Fill in the report, then save it as a draft or submit it for review."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -1058,18 +1071,20 @@ export function ReportForm({
           buttons are the page's pill size; the dialogs they open portal out,
           so none of this reaches the buttons inside them. */}
       <div className="sticky bottom-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom)+0.75rem)] z-10 flex max-w-3xl items-center gap-2 rounded-full sm:gap-3 bg-background/75 p-2 shadow-[0_8px_30px_rgba(0,0,0,0.08)] ring-1 ring-foreground/[0.06] backdrop-blur-xl backdrop-saturate-150 md:bottom-6 [&_[data-slot=button]]:h-11 [&_[data-slot=button]]:rounded-full [&_[data-slot=button]]:px-4 [&_[data-slot=button]]:text-[0.9375rem] [&_[data-slot=button]]:font-semibold sm:[&_[data-slot=button]]:px-5 max-sm:[&>[data-slot=button]:not([data-variant=ghost])]:flex-1">
-        <ActionButton
-          type="submit"
-          name="intent"
-          value="draft"
-          variant="outline"
-          pending={pending && intent === "draft"}
-          pendingLabel="Saving…"
-          disabled={pending}
-          onClick={() => setIntent("draft")}
-        >
-          Save draft
-        </ActionButton>
+        {keepsFiled ? null : (
+          <ActionButton
+            type="submit"
+            name="intent"
+            value="draft"
+            variant="outline"
+            pending={pending && intent === "draft"}
+            pendingLabel="Saving…"
+            disabled={pending}
+            onClick={() => setIntent("draft")}
+          >
+            Save draft
+          </ActionButton>
+        )}
         {/* The real submitter, never pressed by hand. It stays inside the form
             so requestSubmit() can name it and its intent survives. */}
         <button
@@ -1083,6 +1098,7 @@ export function ReportForm({
         />
         <SubmitCheckDialog
           summarise={summarise}
+          correcting={keepsFiled}
           pending={pending && intent === "submit"}
           disabled={pending}
           onConfirm={() => {
