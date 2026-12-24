@@ -56,7 +56,7 @@ capability is defined separately, and the two deliberately come apart.
 | **Vice President** | Projects side + account management. Reads no MCD report |
 | **Head of Department** | Admin-equivalent on MCD reports and accounts, except cannot reset passwords. The only role that sets the approved annual budget |
 | **VP Assistant** | Compiles the three project reports. Nothing else — no MCD reports, no Users page |
-| **Coordinator** | Reads every non-draft report office-wide, may approve or reject it, and may edit it (never delete). Can reset non-privileged passwords |
+| **Coordinator** | Reads every non-draft report office-wide, may approve or reject it, and may edit it (never delete). Can submit a report on someone else's behalf, as an Admin can. Can reset non-privileged passwords |
 | **Manager** | Sees only their own reports and their own expenses. Read-only Users page |
 | **Staff** | Creates, edits and submits their own reports; comments on them |
 

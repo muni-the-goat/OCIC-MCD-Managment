@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CalendarDays, Wallet } from "lucide-react";
 import { FormHeader } from "@/components/form-header";
-import { ReportForm } from "@/components/report-form";
+import { ReportForm, type SubmitFor } from "@/components/report-form";
 import {
   Card,
   CardContent,
@@ -11,22 +11,68 @@ import {
 } from "@/components/ui/card";
 import { redirect } from "next/navigation";
 import {
+  canBeSubmittedFor,
   canEditAnyReport,
+  canSubmitForOthers,
   getProfile,
   livesOnProjectsOnly,
 } from "@/lib/auth";
+import { getDepartments } from "@/lib/departments-server";
 import { createClient } from "@/lib/supabase/server";
 import type { FiledPeriod } from "@/lib/submit-check";
-import type { BudgetHistoryReport, BudgetItem } from "@/lib/types";
+import type { BudgetHistoryReport, BudgetItem, Profile } from "@/lib/types";
 
 export const metadata = { title: "New report" };
+
+// Everyone a report can be submitted for, under their department. `requested` is
+// the ?for= in the URL, which anyone can type, so it counts only when it names
+// somebody on the list.
+async function loadSubmitFor(
+  me: Profile,
+  requested: string | undefined
+): Promise<SubmitFor> {
+  const supabase = await createClient();
+  const [{ data }, departments] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, full_name, email, role, department")
+      .neq("id", me.id)
+      .order("full_name"),
+    getDepartments(),
+  ]);
+  const people = (
+    (data ?? []) as Pick<
+      Profile,
+      "id" | "full_name" | "email" | "role" | "department"
+    >[]
+  ).filter(canBeSubmittedFor);
+
+  return {
+    selfId: me.id,
+    authorId: people.find((person) => person.id === requested)?.id ?? me.id,
+    groups: [
+      { options: [{ value: me.id, label: "Myself" }] },
+      ...departments
+        .map((department) => ({
+          label: department.label,
+          options: people
+            .filter((person) => person.department === department.id)
+            .map((person) => ({
+              value: person.id,
+              label: person.full_name || person.email,
+            })),
+        }))
+        .filter((group) => group.options.length > 0),
+    ],
+  };
+}
 
 export default async function NewReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string }>;
+  searchParams: Promise<{ type?: string; for?: string }>;
 }) {
-  const { type } = await searchParams;
+  const { type, for: requestedAuthor } = await searchParams;
 
   // Hiding the two cards would not be enough — /reports/new?type=budget is a
   // URL anyone can type. The Vice President and their Assistant file the
@@ -38,6 +84,12 @@ export default async function NewReportPage({
   if (type === "budget" || type === "monthly") {
     const supabase = await createClient();
     let budgetHistory: BudgetHistoryReport[] = [];
+    const submitFor = canSubmitForOthers(me.role)
+      ? await loadSubmitFor(me, requestedAuthor)
+      : undefined;
+    // Whose report this will be, and so whose earlier ones it is checked
+    // against and starts from.
+    const authorId = submitFor?.authorId ?? me.id;
 
     // Every period this author has already filed for this kind of report, so
     // the check before submitting can say when a month is being used twice.
@@ -46,7 +98,7 @@ export default async function NewReportPage({
     const { data: filed } = await supabase
       .from("reports")
       .select("id, title, type, budget_period, period_month, period_year")
-      .eq("author_id", me.id)
+      .eq("author_id", authorId)
       .eq("type", type)
       .limit(300);
 
@@ -56,7 +108,7 @@ export default async function NewReportPage({
         .select(
           "id, title, status, period_month, period_year, updated_at, items:budget_items(*)"
         )
-        .eq("author_id", me.id)
+        .eq("author_id", authorId)
         .eq("type", "budget")
         .eq("budget_period", "monthly")
         .order("period_year", { ascending: false })
@@ -86,12 +138,18 @@ export default async function NewReportPage({
               ? "Monthly budget report"
               : "Monthly activity report"
           }
+          subtitle={
+            authorId === me.id
+              ? undefined
+              : "Nothing reaches a reviewer until you submit."
+          }
         />
         <ReportForm
           type={type}
           budgetHistory={budgetHistory}
           filedPeriods={(filed ?? []) as FiledPeriod[]}
           locksOnSubmit={!canEditAnyReport(me.role)}
+          submitFor={submitFor}
         />
       </div>
     );

@@ -49,6 +49,7 @@ export function SubmitCheckDialog({
   pending,
   disabled,
   correcting = false,
+  forName = null,
 }: {
   // Read at the moment of pressing, not on every render: the month, the title
   // and every figure can change right up until then.
@@ -59,6 +60,8 @@ export function SubmitCheckDialog({
   // Saving a correction to a report somebody else has already filed, rather
   // than submitting one's own. Same check, different words.
   correcting?: boolean;
+  // Whose report this is, when it is being submitted for somebody else.
+  forName?: string | null;
 }) {
   const [check, setCheck] = useState<SubmitCheck | null>(null);
 
@@ -106,6 +109,7 @@ export function SubmitCheckDialog({
               </div>
 
               <div className="divide-y rounded-lg border px-3">
+                {forName ? <Row label="Submitted for" value={forName} /> : null}
                 <Row label="Report" value={check.kind} />
                 <Row
                   label="Title"
@@ -122,7 +126,7 @@ export function SubmitCheckDialog({
 
               {check.duplicate ? (
                 <Warning>
-                  {correcting
+                  {correcting || forName
                     ? "This author already has"
                     : "You already have"}{" "}
                   a report filed under {check.period} —{" "}

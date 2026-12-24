@@ -287,6 +287,9 @@ export interface Report {
   content: MonthlyContent;
   reviewed_by: string | null;
   reviewed_at: string | null;
+  // Who filed it, when that was a Coordinator or an Admin rather than the author. Null on
+  // every report an author filed themselves.
+  submitted_by: string | null;
   created_at: string;
   updated_at: string;
 }

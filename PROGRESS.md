@@ -2,7 +2,7 @@
 
 ## Current status
 
-**In production and in daily use.** GitHub `main` deploys to Vercel automatically; every migration through `0032` is applied to the Supabase project. The office files two kinds of marketing report and the Vice President's side files three project reports, and both halves have been through real use by the people who own them.
+**In production and in daily use.** GitHub `main` deploys to Vercel automatically; every migration through `0033` is applied to the Supabase project. The office files two kinds of marketing report and the Vice President's side files three project reports, and both halves have been through real use by the people who own them.
 
 What has settled since the first launch push:
 
@@ -89,6 +89,10 @@ Rejection sends a report back with required feedback — the one decision that c
 - **Their save never passes through a draft.** Every other save writes `draft` first and files the report at the end. A Coordinator cannot see someone else's draft, so theirs writes `submitted` directly, with the previous review cleared. `editKeepsReportFiled()` is that rule, and it is why they get one "Save changes" button and no "Save draft" on someone else's report.
 - **Cannot delete someone else's report**, and has no bulk delete. That stays with `canManageAnyReport()`.
 - **Cannot change who a report belongs to.** Update policies are OR-ed, so the edit policy together with the author's own would have allowed it; the `reports_enforce_author_unchanged` trigger refuses it.
+- **Can submit a report for someone else** (`0033`), and so can an Admin; no other role can. New report asks "Who is this report for?", listing everyone with a department, grouped by it; the projects side is left out. `canSubmitForOthers()` is the predicate and `submits_for_others()` its Postgres half. A Head of Department is excluded on purpose: it was asked for by role, not by seniority.
+  - The report belongs to the person chosen: it is in their list, they can revise it, and it counts towards their department. `reports.submitted_by` records who submitted it, the report page prints it, and a trigger stops anyone changing it.
+  - It is submitted directly and cannot be a draft, for the same reason their edits cannot.
+  - The form loads the chosen person's earlier budgets and filed months, so the reused sections and the duplicate-month warning are about them. Changing the person keeps whatever has been typed.
 - An edit leaves no record of who made it: `reports` stores a reviewer, not an editor. The same is true of an Admin's or a Head of Department's edit.
 - Can reset non-privileged passwords; cannot invite, change roles or delete users.
 
@@ -797,8 +801,9 @@ Same machinery as the budget documents — `.print-only`, the letterhead, the `p
 30. `0030_coordinator_may_reject.sql` — closes the split `0014` opened: a Coordinator may now reject as well as approve, on both kinds of report. The rejection comment is still required, only a submitted report can be decided on, and `can_edit_report()` is untouched. Rather than change the same clause in three shapes for the fourth time, the question moves into `public.reviews_reports()` and the policy, the RPC and the trigger all ask it. **Applied.**
 31. `0031_reported_months.sql` — adds `project_reports.reported_months`, so a month with no sales can be reported as $0 instead of reading as not entered.
 32. `0032_coordinator_may_edit_reports.sql` — lets a Coordinator edit any non-draft report. Adds `edits_filed_reports()`, widens `can_edit_report()`, adds the `reports: edit filed` policy (an edit may only land on `submitted` with no reviewer), and a trigger that keeps a report with its author. Drafts and deleting are unchanged. **Applied.**
+33. `0033_coordinator_submits_for_others.sql` — adds `reports.submitted_by` and the `reports: insert for someone else` policy, so a Coordinator or an Admin can submit a report under the name of a person in a department. Submitted only, never a draft. `reports: insert own` now also requires `submitted_by` to be null, and a trigger keeps the column from being changed. **Applied.**
 
-Migrations `0001`–`0032` are confirmed applied in Supabase. The operator runs each one as it is written, so a new migration should be recorded here as applied in the same commit as the SQL rather than left marked pending. Do not delete or rewrite an applied migration; add a new numbered migration for future database changes.
+Migrations `0001`–`0033` are confirmed applied in Supabase. The operator runs each one as it is written, so a new migration should be recorded here as applied in the same commit as the SQL rather than left marked pending. Do not delete or rewrite an applied migration; add a new numbered migration for future database changes.
 
 ## Departments
 
@@ -884,7 +889,7 @@ Department is otherwise still an attribute of a person — **no query filters on
 - GitHub repository: `muni-the-goat/OCIC-MCD-Managment`
 - Deployed branch: `main`
 - Hosting: Vercel, connected for automatic deployment from GitHub
-- Database: Supabase, migrations `0001`–`0032` applied
+- Database: Supabase, migrations `0001`–`0033` applied
 - Supabase region: Northeast Asia (Seoul)
 
 ## Acceptance checks
@@ -893,7 +898,7 @@ Production acceptance checks against the rules **as they stand**, not unfinished
 
 **Reports and review**
 
-1. A Coordinator sees every non-draft report of both types, sees no drafts but their own, and has both Approve and Reject on a submitted report — including one they authored. They have Edit on every report they can see and no Delete on someone else's; saving an edit leaves it submitted, unreviewed, and still the author's.
+1. A Coordinator sees every non-draft report of both types, sees no drafts but their own, and has both Approve and Reject on a submitted report — including one they authored. They have Edit on every report they can see and no Delete on someone else's; saving an edit leaves it submitted, unreviewed, and still the author's. On New report they and an Admin can choose who it is for; no other role sees that choice, and the server refuses one that names somebody else.
 2. Rejecting without a comment is refused, at the RPC and at the trigger, not only in the form.
 3. Only a `submitted` report can be decided on; a decision cannot be revisited by deciding again.
 4. A Manager sees no other author's reports anywhere — no pending queue, no Author column, no author filter — and has no review control on any report.

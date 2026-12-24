@@ -44,3 +44,20 @@ test("only a Coordinator's edit to someone else's report stays filed", () => {
   );
   assert.deepEqual(ALL.filter((role) => roles.editKeepsReportFiled(role, true)), []);
 });
+
+test("only an Admin and a Coordinator submit a report for someone else", () => {
+  assert.deepEqual(
+    ALL.filter((role) => roles.canSubmitForOthers(role)),
+    ["admin", "coordinator"]
+  );
+});
+
+test("a report is submitted only for someone in a department, off the projects side", () => {
+  assert.deepEqual(
+    ALL.filter((role) =>
+      roles.canBeSubmittedFor({ role, department: "multimedia" })
+    ),
+    ["admin", "head_of_department", "coordinator", "manager", "staff"]
+  );
+  assert.equal(roles.canBeSubmittedFor({ role: "staff", department: null }), false);
+});

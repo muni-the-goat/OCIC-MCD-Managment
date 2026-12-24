@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
+  canBeSubmittedFor,
   canEditAnyReport,
   canManageAnyReport,
   canMarkReviewed,
   canRejectReport,
+  canSubmitForOthers,
   editKeepsReportFiled,
   getProfile,
 } from "@/lib/auth";
@@ -171,7 +173,8 @@ export async function saveReport(
 
   let intent: "draft" | "submitted" =
     formData.get("intent") === "submit" ? "submitted" : "draft";
-  // A Coordinator correcting someone else's report. It stays filed throughout:
+  // A Coordinator writing someone else's report, whether correcting one or
+  // submitting a new one for them. It is filed throughout and never a draft:
   // see editKeepsReportFiled().
   let keepsFiled = false;
   const reportId = String(formData.get("report_id") ?? "") || null;
@@ -208,6 +211,38 @@ export async function saveReport(
       return {
         error: "An existing budget report's period type cannot be changed",
       };
+    }
+  }
+
+  // Whose name a new report goes under. The form only offers a choice to a
+  // Coordinator or an Admin; anyone else naming another person is refused here, and again by
+  // the "reports: insert for someone else" policy.
+  let authorId = profile.id;
+  if (!reportId) {
+    const requested = String(formData.get("author_id") ?? "") || profile.id;
+    if (requested !== profile.id) {
+      if (!canSubmitForOthers(profile.role)) {
+        return {
+          error: "You do not have permission to submit a report for someone else",
+        };
+      }
+      if (!z.string().uuid().safeParse(requested).success) {
+        return { error: "Choose who this report is for" };
+      }
+      const { data: person, error } = await supabase
+        .from("profiles")
+        .select("id, role, department")
+        .eq("id", requested)
+        .maybeSingle();
+      if (error) return { error: error.message };
+      if (!person || !canBeSubmittedFor(person)) {
+        return { error: "A report cannot be submitted for this person" };
+      }
+      authorId = requested;
+      // Never a draft: a Coordinator cannot see someone else's, so they could
+      // not come back to it. An Admin could, and follows the same rule.
+      keepsFiled = true;
+      intent = "submitted";
     }
   }
 
@@ -304,13 +339,16 @@ export async function saveReport(
     const { data: created, error } = await supabase
       .from("reports")
       .insert({
-        author_id: profile.id,
+        author_id: authorId,
+        // Sent only when it says something, so an author's own report is the
+        // same insert it always was.
+        ...(authorId !== profile.id ? { submitted_by: profile.id } : {}),
         type: parsed.data.type,
         budget_period: parsed.data.budget_period,
         title: parsed.data.title,
         period_month: parsed.data.period_month,
         period_year: parsed.data.period_year,
-        status: "draft",
+        status: keepsFiled ? "submitted" : "draft",
         content,
       })
       .select("id")

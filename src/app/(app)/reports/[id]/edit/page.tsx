@@ -30,6 +30,7 @@ export default async function EditReportPage({
   const report = data as Report;
   const isAuthor = report.author_id === profile.id;
   if (!isAuthor && !canEditAnyReport(profile.role)) redirect(`/reports/${id}`);
+  const keepsFiled = editKeepsReportFiled(profile.role, isAuthor);
 
   // Scoped to the report's own author rather than to whoever is editing: an
   // Admin fixing somebody else's report wants to be warned about that person's
@@ -56,6 +57,9 @@ export default async function EditReportPage({
       <FormHeader
         eyebrow={`Editing ${reportTypeLabel(report.type, report.budget_period).toLowerCase()} report`}
         title={report.title}
+        subtitle={
+          keepsFiled ? "Nothing changes until you save." : undefined
+        }
       />
       <ReportForm
         type={report.type}
@@ -63,7 +67,7 @@ export default async function EditReportPage({
         budgetItems={budgetItems}
         filedPeriods={(filed ?? []) as FiledPeriod[]}
         locksOnSubmit={!canEditAnyReport(profile.role)}
-        keepsFiled={editKeepsReportFiled(profile.role, isAuthor)}
+        keepsFiled={keepsFiled}
       />
     </div>
   );

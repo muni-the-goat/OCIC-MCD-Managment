@@ -173,6 +173,12 @@ export default async function ReportDetailPage({
                 : ""}
             </span>
           </div>
+          {report.submitted_by ? (
+            <p className="type-callout text-muted-foreground">
+              Submitted by {nameOf(report.submitted_by)} on behalf of{" "}
+              {nameOf(report.author_id)}
+            </p>
+          ) : null}
           {report.reviewed_by && report.reviewed_at ? (
             <p className="type-callout text-muted-foreground">
               Reviewed by {nameOf(report.reviewed_by)} on{" "}

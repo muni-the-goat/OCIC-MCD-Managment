@@ -5,18 +5,18 @@
 export function FormHeader({
   eyebrow,
   title,
+  subtitle = "Save a draft at any point and come back to it. Nothing reaches a reviewer until you submit.",
 }: {
   eyebrow: string;
   title: string;
+  // Replaced where there is no draft to save.
+  subtitle?: string;
 }) {
   return (
     <header className="space-y-2">
       <p className="type-eyebrow">{eyebrow}</p>
       <h1 className="type-title text-balance">{title}</h1>
-      <p className="type-subtitle">
-        Save a draft at any point and come back to it. Nothing reaches a
-        reviewer until you submit.
-      </p>
+      <p className="type-subtitle">{subtitle}</p>
     </header>
   );
 }

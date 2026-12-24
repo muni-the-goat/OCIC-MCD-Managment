@@ -1,6 +1,13 @@
 "use client";
 
-import { useActionState, useMemo, useRef, useState } from "react";
+import {
+  useActionState,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { History, Plus, Trash2 } from "lucide-react";
 import {
   finishReport,
@@ -21,7 +28,10 @@ import {
 import { FileUploadCard } from "@/components/ui/file-upload-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ResponsiveSelect } from "@/components/ui/responsive-select";
+import {
+  ResponsiveSelect,
+  type SelectOptionGroup,
+} from "@/components/ui/responsive-select";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { SubmitCheckDialog } from "@/components/submit-check-dialog";
 import {
@@ -129,6 +139,16 @@ function historyItemKey(section: string, name: string) {
   return `${section.trim().toLowerCase()}\u0000${name.trim().toLowerCase()}`;
 }
 
+// The choice of whose report a new one is. Only a Coordinator
+// or an Admin is given it.
+export interface SubmitFor {
+  selfId: string;
+  // Whose earlier budgets and filed months the page has loaded.
+  authorId: string;
+  // "Myself", then everybody else under their department.
+  groups: SelectOptionGroup[];
+}
+
 export function ReportForm({
   type,
   report,
@@ -137,6 +157,7 @@ export function ReportForm({
   filedPeriods = [],
   locksOnSubmit = true,
   keepsFiled = false,
+  submitFor,
 }: {
   type: ReportType;
   report?: Report;
@@ -152,6 +173,7 @@ export function ReportForm({
   // A Coordinator correcting someone else's report. It goes back to submitted
   // whatever is pressed, so there is one way to save and no draft to offer.
   keepsFiled?: boolean;
+  submitFor?: SubmitFor;
 }) {
   // The files picked so far. useActionState swaps in the action from each
   // render, so the action below reads the current list.
@@ -160,6 +182,31 @@ export function ReportForm({
   // fails after the report was saved, the next press must update that report,
   // not create a second one beside it.
   const [savedReportId, setSavedReportId] = useState<string | null>(null);
+
+  // The person picked, held here as well as in the URL so the menu answers at
+  // once. The URL is what makes the page load that person's earlier budgets and
+  // filed months; everything already typed stays, because only the page's data
+  // changes and not the form.
+  const router = useRouter();
+  const pathname = usePathname();
+  const [loadingAuthor, startLoadingAuthor] = useTransition();
+  const [authorId, setAuthorId] = useState(submitFor?.authorId ?? null);
+  const onBehalf = submitFor !== undefined && authorId !== submitFor.selfId;
+  const onBehalfName = onBehalf
+    ? (submitFor.groups
+        .flatMap((group) => group.options)
+        .find((option) => option.value === authorId)?.label ?? null)
+    : null;
+  const chooseAuthor = (next: string) => {
+    setAuthorId(next);
+    const params = new URLSearchParams({ type });
+    if (next !== submitFor?.selfId) params.set("for", next);
+    startLoadingAuthor(() =>
+      router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+    );
+  };
+  // Neither a correction nor a report for someone else can be left as a draft.
+  const noDraft = keepsFiled || onBehalf;
 
   // A save with attachments runs in three steps, and the files never pass
   // through the server action. On Vercel a request to a function is capped at
@@ -207,7 +254,7 @@ export function ReportForm({
     );
     if (uploadError) {
       return {
-        error: `${keepsFiled ? "Your changes were saved" : "Your report was saved as a draft"}, but ${uploadError}. Press the button again to retry — files already attached are kept.`,
+        error: `${keepsFiled ? "Your changes were saved" : onBehalf ? "The report was submitted" : "Your report was saved as a draft"}, but ${uploadError}. Press the button again to retry — files already attached are kept.`,
       };
     }
 
@@ -356,6 +403,17 @@ export function ReportForm({
     setStructureDirty(false);
   };
 
+  // Another person's earlier budgets have arrived. An untouched form takes up
+  // their sections; one somebody has started typing in is left alone, and the
+  // form offers the earlier structure instead.
+  const [historyOwner, setHistoryOwner] = useState(submitFor?.authorId);
+  if (submitFor && submitFor.authorId !== historyOwner) {
+    setHistoryOwner(submitFor.authorId);
+    if (!report && !structureDirty) {
+      applyHistory(findPreviousBudget(budgetHistory, budgetMonth, budgetYear));
+    }
+  }
+
   // Takes a monthly budget report's figures with it when the month changes.
   // Without this the inputs redraw against an empty column and the next save
   // writes zero over both months — see src/lib/budget-months.ts for the report
@@ -463,12 +521,40 @@ export function ReportForm({
                 : "Record actual expenses for the full fiscal year in the Jan–Dec grid."
               : keepsFiled
                 ? "Correct the report, then save your changes."
-                : report
-                  ? "Update the report, then save it as a draft or submit it for review."
-                  : "Fill in the report, then save it as a draft or submit it for review."}
+                : onBehalf
+                  ? "Fill in the report, then submit it for review."
+                  : report
+                    ? "Update the report, then save it as a draft or submit it for review."
+                    : "Fill in the report, then save it as a draft or submit it for review."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {submitFor ? (
+            <div className="space-y-2">
+              <Label htmlFor="submit_for">Who is this report for?</Label>
+              <ResponsiveSelect
+                id="submit_for"
+                className={`w-full ${FORM_FIELD}`}
+                value={authorId ?? submitFor.selfId}
+                onValueChange={chooseAuthor}
+                // Once saved, the report belongs to whoever it was saved for.
+                disabled={pending || savedReportId !== null}
+                options={submitFor.groups}
+              />
+              <input
+                type="hidden"
+                name="author_id"
+                value={authorId ?? submitFor.selfId}
+              />
+              {onBehalf ? (
+                <p className="type-callout text-muted-foreground">
+                  The report will belong to {onBehalfName} and count towards
+                  their department. It will also show that you submitted it. A
+                  report for someone else cannot be saved as a draft.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="space-y-2">
             <Label htmlFor="title">Title</Label>
             <Input
@@ -1071,7 +1157,7 @@ export function ReportForm({
           buttons are the page's pill size; the dialogs they open portal out,
           so none of this reaches the buttons inside them. */}
       <div className="sticky bottom-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom)+0.75rem)] z-10 flex max-w-3xl items-center gap-2 rounded-full sm:gap-3 bg-background/75 p-2 shadow-[0_8px_30px_rgba(0,0,0,0.08)] ring-1 ring-foreground/[0.06] backdrop-blur-xl backdrop-saturate-150 md:bottom-6 [&_[data-slot=button]]:h-11 [&_[data-slot=button]]:rounded-full [&_[data-slot=button]]:px-4 [&_[data-slot=button]]:text-[0.9375rem] [&_[data-slot=button]]:font-semibold sm:[&_[data-slot=button]]:px-5 max-sm:[&>[data-slot=button]:not([data-variant=ghost])]:flex-1">
-        {keepsFiled ? null : (
+        {noDraft ? null : (
           <ActionButton
             type="submit"
             name="intent"
@@ -1099,8 +1185,11 @@ export function ReportForm({
         <SubmitCheckDialog
           summarise={summarise}
           correcting={keepsFiled}
+          forName={onBehalfName}
           pending={pending && intent === "submit"}
-          disabled={pending}
+          // Not until the chosen person's filed months are here: the check this
+          // opens compares against them.
+          disabled={pending || loadingAuthor}
           onConfirm={() => {
             setIntent("submit");
             formRef.current?.requestSubmit(submitterRef.current ?? undefined);

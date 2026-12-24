@@ -196,6 +196,22 @@ export function editKeepsReportFiled(role: AppRole, isAuthor: boolean) {
   return !isAuthor && canEditAnyReport(role) && !canManageAnyReport(role);
 }
 
+// Submitting a new report under someone else's name, for a department that has
+// not filed its own. The Coordinator and the Admin, by request (0033). Not a
+// seniority, so a Head of Department does not inherit it.
+export function canSubmitForOthers(role: AppRole) {
+  return role === "admin" || role === "coordinator";
+}
+
+// Whom one can be submitted for. The projects side reads no marketing report,
+// and a person with no department is not filing for one.
+export function canBeSubmittedFor(person: {
+  role: AppRole;
+  department: string | null;
+}) {
+  return person.department !== null && !livesOnProjectsOnly(person.role);
+}
+
 // Inviting accounts, changing roles and departments, deleting users, and adding
 // a department. The Vice President is named explicitly rather than through
 // isPrivileged(): they manage the office's people without reading its reports,
